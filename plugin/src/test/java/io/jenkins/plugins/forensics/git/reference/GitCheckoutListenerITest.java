@@ -3,6 +3,7 @@ package io.jenkins.plugins.forensics.git.reference;
 import static io.jenkins.plugins.forensics.git.assertions.Assertions.assertThat;
 
 import hudson.model.FreeStyleProject;
+import hudson.model.User;
 import hudson.plugins.git.BranchSpec;
 import hudson.plugins.git.GitSCM;
 import hudson.plugins.git.extensions.impl.CloneOption;
@@ -13,6 +14,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import jenkins.model.experimentalflags.UserExperimentalFlagsProperty;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -286,5 +289,28 @@ class GitCheckoutListenerITest extends GitITest {
                 Collections.singletonList(cloneOption));
         project.setScm(scm);
         return project;
+    }
+
+    /**
+     * Verifies that the summary is shown on the classic build page only: the new build page has a tab with the changes.
+     *
+     * @throws Exception
+     *         in case of an IO exception
+     */
+    @Test
+    void shouldShowSummaryOnClassicBuildPageOnly() throws Exception {
+        var build = buildSuccessfully(createFreeStyleProject("summary"));
+        var jenkins = getJenkins();
+        jenkins.jenkins.setSecurityRealm(jenkins.createDummySecurityRealm());
+        User.getById("new-page", true)
+                .addProperty(new UserExperimentalFlagsProperty(Map.of("new-build-page.flag", "true")));
+
+        try (var webClient = jenkins.createWebClient().withJavaScriptEnabled(false)) {
+            assertThat(webClient.login("classic").getPage(build).asNormalizedText())
+                    .contains("Latest commit:");
+            assertThat(webClient.login("new-page").getPage(build).asNormalizedText())
+                    .contains("Overview")
+                    .doesNotContain("Latest commit:");
+        }
     }
 }
