@@ -1,29 +1,34 @@
 <?jelly escape-by-default='true'?>
-<j:jelly xmlns:j="jelly:core" xmlns:t="/lib/hudson">
+<j:jelly xmlns:j="jelly:core" xmlns:t="/lib/hudson" xmlns:l="/lib/layout">
 
-  <t:summary icon="symbol-brands/git-alt plugin-font-awesome-api">
+  <l:userExperimentalFlag var="newBuildPage" flagClassName="jenkins.model.experimentalflags.NewBuildPageUserExperimentalFlag" />
 
-    <span id="commits-of-${it.scmKey.hashCode()}">
-      SCM: ${it.scmKey}
-      <ul>
-        <j:choose>
-          <j:when test="${it.isFirstBuild()}">
-            <li>Initial recording of ${size(it)} commits</li>
-          </j:when>
-          <j:when test="${it.isMaxCommitsReached()}">
-            <li>Commits since last build: could not be determined (last build commit not found within scan limit)</li>
-          </j:when>
-          <j:otherwise>
-            <li>Commits since last build: ${size(it)}</li>
-          </j:otherwise>
+  <!-- The new build page has a Changes tab with the commits -->
+  <j:if test="${!newBuildPage}">
+    <t:summary icon="symbol-brands/git-alt plugin-font-awesome-api">
 
-        </j:choose>
-        <li>Latest commit:
-          <j:out value="${it.latestCommitLink}"/>
-        </li>
-      </ul>
-    </span>
+      <span id="commits-of-${it.scmKey.hashCode()}">
+        SCM: ${it.scmKey}
+        <ul>
+          <j:choose>
+            <j:when test="${it.isFirstBuild()}">
+              <li>Initial recording of ${size(it)} commits</li>
+            </j:when>
+            <j:when test="${it.isMaxCommitsReached()}">
+              <li>Commits since last build: could not be determined (last build commit not found within scan limit)</li>
+            </j:when>
+            <j:otherwise>
+              <li>Commits since last build: ${size(it)}</li>
+            </j:otherwise>
 
-  </t:summary>
+          </j:choose>
+          <li>Latest commit:
+            <j:out value="${it.latestCommitLink}"/>
+          </li>
+        </ul>
+      </span>
+
+    </t:summary>
+  </j:if>
 
 </j:jelly>
