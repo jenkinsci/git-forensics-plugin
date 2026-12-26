@@ -6,6 +6,7 @@ import static org.jvnet.hudson.test.JenkinsRule.*;
 import com.cloudbees.hudson.plugins.folder.computed.FolderComputation;
 import edu.hm.hafner.util.PathUtil;
 import hudson.model.Descriptor.FormException;
+import hudson.model.FreeStyleProject;
 import hudson.model.Result;
 import hudson.model.Run;
 import io.jenkins.plugins.forensics.git.util.GitCommitTextDecorator;
@@ -24,6 +25,9 @@ import jenkins.branch.DefaultBranchPropertyStrategy;
 import jenkins.plugins.git.GitSCMSource;
 import jenkins.scm.api.SCMSource;
 import org.apache.commons.lang3.StringUtils;
+import org.htmlunit.html.HtmlOption;
+import org.htmlunit.html.HtmlPage;
+import org.htmlunit.html.HtmlSelect;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.jenkinsci.plugins.workflow.job.WorkflowRun;
 import org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject;
@@ -928,6 +932,104 @@ class GitReferenceRecorderITest extends GitITest {
                 .hasOwner(featureBuild)
                 .hasReferenceBuildId(nextMaster.getExternalizableId())
                 .hasReferenceBuild(Optional.of(nextMaster));
+    }
+
+    /**
+     * Verifies that {@code requiredResult} is rendered in the UI with {@code UNSTABLE} preselected, help text matches
+     * the implementation, and updated selections persist across form submissions.
+     *
+     * @throws Exception
+     *         if interacting with the Jenkins UI fails
+     */
+    @Test
+    @Issue("1229")
+    @SuppressWarnings("checkstyle:IllegalThrows")
+    void shouldConfigureRequiredResultInUi() throws Exception {
+        var job = createProject(FreeStyleProject.class, "ui-reference-recorder");
+
+        try (var webClient = getJenkins().createWebClient()) {
+            HtmlPage helpPage = webClient.goTo(
+                    "descriptor/io.jenkins.plugins.forensics.git.reference.GitReferenceRecorder/help/requiredResult");
+            assertThat(helpPage.getWebResponse().getContentAsString())
+                    .contains("(this is the default behavior if unset)")
+                    .contains("(aborted or not built builds are skipped)");
+
+            HtmlPage newJobPage = webClient.getPage(job, "configure");
+            webClient.waitForBackgroundJavaScript(10_000);
+            var addActionButton = newJobPage.<org.htmlunit.html.HtmlButton>getFirstByXPath(
+                    "//button[contains(normalize-space(.), 'Add post-build action')]");
+            assertThat(addActionButton).isNotNull();
+            addActionButton.click();
+            webClient.waitForBackgroundJavaScript(10_000);
+
+            var addRecorderItem = newJobPage.<org.htmlunit.html.HtmlElement>getFirstByXPath(
+                    "//button[contains(normalize-space(.), 'Discover Git reference build')] | //a[contains(normalize-space(.), 'Discover Git reference build')]");
+            assertThat(addRecorderItem).isNotNull();
+            addRecorderItem.click();
+            webClient.waitForBackgroundJavaScript(10_000);
+
+            var newForm = newJobPage.getFormByName("config");
+            HtmlSelect newSelect = newForm.getSelectByName("_.requiredResult");
+            assertThat(newSelect.getOptions())
+                    .extracting(HtmlOption::getValueAttribute)
+                    .containsExactly("FAILURE", "UNSTABLE", "SUCCESS");
+            assertThat(newSelect.getSelectedOptions())
+                    .extracting(HtmlOption::getValueAttribute)
+                    .containsExactly("UNSTABLE");
+
+            getJenkins().submit(newForm);
+            assertThat(job.getPublishersList().get(GitReferenceRecorder.class).getRequiredResult())
+                    .isEqualTo(Result.UNSTABLE);
+
+            HtmlPage configurePage = webClient.getPage(job, "configure");
+            webClient.waitForBackgroundJavaScript(10_000);
+            var form = configurePage.getFormByName("config");
+            HtmlSelect select = form.getSelectByName("_.requiredResult");
+            assertThat(select.getSelectedOptions())
+                    .extracting(HtmlOption::getValueAttribute)
+                    .containsExactly("UNSTABLE");
+
+            select.setSelectedAttribute("SUCCESS", true);
+            getJenkins().submit(form);
+
+            assertThat(job.getPublishersList().get(GitReferenceRecorder.class).getRequiredResult())
+                    .isEqualTo(Result.SUCCESS);
+
+            HtmlPage reopenedPage = webClient.getPage(job, "configure");
+            webClient.waitForBackgroundJavaScript(10_000);
+            var reopenedForm = reopenedPage.getFormByName("config");
+            HtmlSelect reopenedSelect = reopenedForm.getSelectByName("_.requiredResult");
+            assertThat(reopenedSelect.getSelectedOptions())
+                    .extracting(HtmlOption::getValueAttribute)
+                    .containsExactly("SUCCESS");
+
+            reopenedSelect.setSelectedAttribute("FAILURE", true);
+            getJenkins().submit(reopenedForm);
+
+            assertThat(job.getPublishersList().get(GitReferenceRecorder.class).getRequiredResult())
+                    .isEqualTo(Result.FAILURE);
+
+            HtmlPage snippetPage = webClient.goTo("pipeline-syntax/");
+            webClient.waitForBackgroundJavaScript(10_000);
+            var stepSelect =
+                    snippetPage.<HtmlSelect>getFirstByXPath("//select[contains(@class, 'jenkins-select__input')]");
+            assertThat(stepSelect).isNotNull();
+            var recorderOption = stepSelect.getOptions().stream()
+                    .filter(o -> o.getTextContent().contains("discoverGitReferenceBuild"))
+                    .findFirst()
+                    .orElseThrow();
+            stepSelect.setSelectedAttribute(recorderOption, true);
+            webClient.waitForBackgroundJavaScript(10_000);
+
+            HtmlSelect snippetRequiredResult =
+                    snippetPage.getFormByName("config").getSelectByName("_.requiredResult");
+            assertThat(snippetRequiredResult.getOptions())
+                    .extracting(HtmlOption::getValueAttribute)
+                    .containsExactly("FAILURE", "UNSTABLE", "SUCCESS");
+            assertThat(snippetRequiredResult.getSelectedOptions())
+                    .extracting(HtmlOption::getValueAttribute)
+                    .containsExactly("UNSTABLE");
+        }
     }
 
     private WorkflowMultiBranchProject initializeGitAndMultiBranchProject() {
