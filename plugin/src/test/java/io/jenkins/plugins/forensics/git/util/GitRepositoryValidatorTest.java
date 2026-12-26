@@ -157,6 +157,71 @@ class GitRepositoryValidatorTest {
         return git;
     }
 
+    private GitSCM createShallowGitScmWithDepth(final int depth) {
+        CloneOption shallowOption = mock(CloneOption.class);
+        when(shallowOption.isShallow()).thenReturn(true);
+        when(shallowOption.getDepth()).thenReturn(depth);
+
+        GitSCM git = mock(GitSCM.class);
+        when(git.getExtensions()).thenReturn(new DescribableList<>(Saveable.NOOP, Lists.list(shallowOption)));
+        return git;
+    }
+
+    @Test
+    void isGitRepositoryForBlameShouldReturnFalseForNonGitScm() {
+        var logger = createLogger();
+        var validator =
+                new GitRepositoryValidator(new NullSCM(), mock(Run.class), createWorkTree(), NULL_LISTENER, logger);
+
+        assertThat(validator.isGitRepositoryForBlame()).isFalse();
+        assertThat(logger.getInfoMessages()).contains("SCM 'hudson.scm.NullSCM' is not of type GitSCM");
+    }
+
+    @Test
+    void isGitRepositoryForBlameShouldSkipShallowCloneWithoutDepth() {
+        GitSCM gitSCM = createShallowGitScm();
+        var logger = createLogger();
+        var validator = new GitRepositoryValidator(gitSCM, mock(Run.class), createWorkTree(), NULL_LISTENER, logger);
+
+        assertThat(validator.isGitRepositoryForBlame()).isFalse();
+        assertThat(validator.isShallowClone()).isTrue();
+        assertThat(logger.getInfoMessages()).contains(GitRepositoryValidator.INFO_SHALLOW_CLONE);
+    }
+
+    @Test
+    void isGitRepositoryForBlameShouldSkipShallowCloneWithDepthOne() {
+        GitSCM gitSCM = createShallowGitScmWithDepth(1);
+        var logger = createLogger();
+        var validator = new GitRepositoryValidator(gitSCM, mock(Run.class), createWorkTree(), NULL_LISTENER, logger);
+
+        assertThat(validator.isGitRepositoryForBlame()).isFalse();
+        assertThat(validator.isShallowClone()).isTrue();
+        assertThat(logger.getInfoMessages()).contains(GitRepositoryValidator.INFO_SHALLOW_CLONE);
+    }
+
+    @Test
+    void isGitRepositoryForBlameShouldAcceptShallowCloneWithDepthGreaterThanOne()
+            throws IOException, InterruptedException {
+        GitSCM gitSCM = createShallowGitScmWithDepth(50);
+        Run<?, ?> run = mock(Run.class);
+        var envVars = new EnvVars();
+        when(run.getEnvironment(NULL_LISTENER)).thenReturn(envVars);
+        var workspace = createWorkTree();
+        GitClient gitClient = mock(GitClient.class);
+        when(gitSCM.createClient(NULL_LISTENER, envVars, run, workspace)).thenReturn(gitClient);
+        when(gitClient.revParse(anyString())).thenReturn(mock(ObjectId.class));
+
+        var logger = createLogger();
+        var validator = new GitRepositoryValidator(gitSCM, run, workspace, NULL_LISTENER, logger);
+
+        assertThat(validator.isGitRepositoryForBlame()).isTrue();
+        assertThat(validator.isShallowClone()).isTrue();
+        assertThat(validator.isFullGitRepository()).isFalse();
+        assertThat(logger.getInfoMessages())
+                .contains(GitRepositoryValidator.INFO_SHALLOW_CLONE_BLAME.formatted(50))
+                .contains(GitRepositoryValidator.INFO_SHALLOW_CLONE);
+    }
+
     private FilePath createWorkTree() {
         File mock = mock(File.class);
         when(mock.getPath()).thenReturn("/");

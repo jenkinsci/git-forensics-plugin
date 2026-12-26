@@ -13,7 +13,8 @@ import io.jenkins.plugins.forensics.git.util.GitRepositoryValidator;
 import java.util.Optional;
 
 /**
- * A {@link BlamerFactory} for Git. Handles Git repositories that do not have the option ShallowClone set.
+ * A {@link BlamerFactory} for Git. Handles Git repositories that do not have shallow clone set, or use a shallow
+ * clone depth greater than 1.
  *
  * @author Ullrich Hafner
  */
@@ -27,7 +28,7 @@ public class GitBlamerFactory extends BlamerFactory {
             final TaskListener listener,
             final FilteredLog logger) {
         var validator = new GitRepositoryValidator(scm, build, workTree, listener, logger);
-        if (validator.isFullGitRepository()) {
+        if (validator.isGitRepositoryForBlame()) {
             var client = validator.createClient();
             logger.logInfo(
                     "-> Git blamer successfully created in working tree '%s'",
