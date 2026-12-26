@@ -87,7 +87,7 @@ class GitBlamer extends Blamer {
             long nano = System.nanoTime();
 
             RemoteResultWrapper<Blames> wrapped = git.withRepository(new BlameCallback(locations, blames, headCommit));
-            wrapped.getInfoMessages().forEach(log::logInfo);
+            log.merge(wrapped);
 
             log.logInfo("Blaming of authors took %d seconds", 1 + (System.nanoTime() - nano) / 1_000_000_000L);
             return wrapped.getResult();
