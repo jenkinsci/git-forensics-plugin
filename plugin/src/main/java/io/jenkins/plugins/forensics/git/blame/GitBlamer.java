@@ -15,7 +15,9 @@ import io.jenkins.plugins.forensics.git.util.AbstractRepositoryCallback;
 import io.jenkins.plugins.forensics.git.util.RemoteResultWrapper;
 import java.io.IOException;
 import java.io.Serial;
+import java.util.Collections;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.StreamSupport;
 import org.eclipse.jgit.api.BlameCommand;
 import org.eclipse.jgit.api.Git;
@@ -130,10 +132,11 @@ class GitBlamer extends Blamer {
 
             var blameRunner = new BlameRunner(repository, headCommit);
             var lastCommitRunner = new LastCommitRunner(repository);
+            var shallowCommits = getShallowCommits(repository, log);
 
             var builder = new FileBlameBuilder();
             for (String file : locations.getFiles()) {
-                run(builder, file, blameRunner, lastCommitRunner, log);
+                run(builder, file, blameRunner, lastCommitRunner, shallowCommits, log);
 
                 if (Thread.interrupted()) { // Cancel request by user
                     var message = "Blaming has been interrupted while computing blame information";
@@ -169,6 +172,33 @@ class GitBlamer extends Blamer {
                 final BlameRunner blameRunner,
                 final LastCommitRunner lastCommitRunner,
                 final FilteredLog log) {
+            run(builder, relativePath, blameRunner, lastCommitRunner, Collections.emptySet(), log);
+        }
+
+        /**
+         * Runs Git blame for one file, ignoring commits that form the shallow clone boundary.
+         *
+         * @param builder
+         *         the builder to use to create {@link FileBlame} instances
+         * @param relativePath
+         *         the file to get the blames for (relative path)
+         * @param blameRunner
+         *         the runner to invoke Git blame
+         * @param lastCommitRunner
+         *         the runner to find the last commit
+         * @param shallowCommits
+         *         the shallow boundary commit IDs whose attributions should be omitted
+         * @param log
+         *         the log
+         */
+        @VisibleForTesting
+        void run(
+                final FileBlameBuilder builder,
+                final String relativePath,
+                final BlameRunner blameRunner,
+                final LastCommitRunner lastCommitRunner,
+                final Set<ObjectId> shallowCommits,
+                final FilteredLog log) {
             try {
                 var blame = blameRunner.run(relativePath);
                 if (blame == null) {
@@ -177,9 +207,9 @@ class GitBlamer extends Blamer {
                     for (int line : locations.getLines(relativePath)) {
                         var fileBlame = builder.build(relativePath);
                         if (line <= 0) {
-                            fillWithLastCommit(relativePath, fileBlame, lastCommitRunner);
+                            fillWithLastCommit(relativePath, fileBlame, lastCommitRunner, shallowCommits);
                         } else if (line <= blame.getResultContents().size()) {
-                            fillWithBlameResult(relativePath, fileBlame, blame, line, log);
+                            fillWithBlameResult(relativePath, fileBlame, blame, line, shallowCommits, log);
                         }
                         blames.add(fileBlame);
                     }
@@ -190,13 +220,31 @@ class GitBlamer extends Blamer {
             }
         }
 
+        @SuppressWarnings("PMD.CloseResource") // Repository owns ObjectDatabase lifecycle
+        private Set<ObjectId> getShallowCommits(final Repository repository, final FilteredLog log) {
+            var objectDatabase = repository.getObjectDatabase();
+            if (objectDatabase != null) {
+                try {
+                    return objectDatabase.getShallowCommits();
+                } catch (IOException exception) {
+                    log.logException(exception, "- error reading shallow boundary commits");
+                }
+            }
+            return Collections.emptySet();
+        }
+
         private void fillWithBlameResult(
                 final String fileName,
                 final FileBlame fileBlame,
                 final BlameResult blame,
                 final int line,
+                final Set<ObjectId> shallowCommits,
                 final FilteredLog log) {
             int lineIndex = line - 1; // first line is index 0
+            var commit = blame.getSourceCommit(lineIndex);
+            if (commit != null && shallowCommits.contains(commit.getId())) {
+                return;
+            }
             var who = blame.getSourceAuthor(lineIndex);
             if (who == null) {
                 who = blame.getSourceCommitter(lineIndex);
@@ -207,7 +255,6 @@ class GitBlamer extends Blamer {
                 fileBlame.setName(line, who.getName());
                 fileBlame.setEmail(line, who.getEmailAddress());
             }
-            var commit = blame.getSourceCommit(lineIndex);
             if (commit == null) {
                 log.logError("- no commit ID and time found for line %d in file %s", lineIndex, fileName);
             } else {
@@ -217,11 +264,17 @@ class GitBlamer extends Blamer {
         }
 
         private void fillWithLastCommit(
-                final String relativePath, final FileBlame fileBlame, final LastCommitRunner lastCommitRunner)
+                final String relativePath,
+                final FileBlame fileBlame,
+                final LastCommitRunner lastCommitRunner,
+                final Set<ObjectId> shallowCommits)
                 throws GitAPIException {
             Optional<RevCommit> commit = lastCommitRunner.run(relativePath);
             if (commit.isPresent()) {
                 var revCommit = commit.get();
+                if (shallowCommits.contains(revCommit.getId())) {
+                    return;
+                }
                 fileBlame.setCommit(WHOLE_FILE, revCommit.getName());
                 var who = revCommit.getAuthorIdent();
                 if (who == null) {

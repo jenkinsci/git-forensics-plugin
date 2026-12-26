@@ -87,8 +87,8 @@ public class GitRepositoryValidator {
 
     /**
      * Returns whether the specified working tree contains a valid Git repository with full history (no shallow
-     * clone). This is required for operations that need full commit history, such as blame analysis and
-     * repository mining.
+     * clone). This is required for operations that need full commit history, such as repository mining and delta
+     * calculation.
      *
      * @return {@code true} if the working tree contains a valid non-shallow repository, {@code false} otherwise
      */

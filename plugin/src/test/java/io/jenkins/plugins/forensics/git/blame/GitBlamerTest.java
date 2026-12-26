@@ -18,6 +18,8 @@ import io.jenkins.plugins.forensics.git.blame.GitBlamer.LastCommitRunner;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
@@ -25,6 +27,7 @@ import org.eclipse.jgit.api.errors.NoHeadException;
 import org.eclipse.jgit.blame.BlameResult;
 import org.eclipse.jgit.diff.RawText;
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectDatabase;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectInserter;
 import org.eclipse.jgit.lib.PersonIdent;
@@ -32,6 +35,7 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.jenkinsci.plugins.gitclient.GitClient;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junitpioneer.jupiter.Issue;
 
 /**
@@ -367,5 +371,81 @@ class GitBlamerTest {
         callback.invoke(repository, mock(VirtualChannel.class));
 
         verify(repository, never()).close();
+    }
+
+    @Test
+    void shouldLeaveShallowBoundaryBlameEmpty() throws GitAPIException {
+        var locations = new FileLocations();
+        locations.addLine(RELATIVE_PATH, 1);
+        locations.addLine(RELATIVE_PATH, 2);
+
+        var blames = new Blames();
+        var log = new FilteredLog(StringUtils.EMPTY);
+        var callback = createCallback(blames, locations);
+
+        var result = createResult(2);
+        stubResultForIndex(result, 0);
+        stubResultForIndex(result, 1);
+        var shallowCommitId = ObjectId.fromString(getCommitID(TIME + 1));
+
+        callback.run(
+                BUILDER,
+                RELATIVE_PATH,
+                createBlameRunner(result),
+                createLastCommitRunner(),
+                Set.of(shallowCommitId),
+                log);
+
+        var blame = blames.getBlame(RELATIVE_PATH);
+        assertThat(blame.getName(1)).isEqualTo(EMPTY);
+        assertThat(blame.getEmail(1)).isEqualTo(EMPTY);
+        assertThat(blame.getCommit(1)).isEqualTo(EMPTY);
+        assertThat(blame.getTime(1)).isEqualTo(EMPTY_TIME);
+        verifyResult(blame, 2);
+        assertThat(log.getErrorMessages()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveShallowBoundaryLastCommitEmpty() throws GitAPIException {
+        var locations = new FileLocations();
+        locations.addLine(RELATIVE_PATH, 0);
+
+        var blames = new Blames();
+        var log = new FilteredLog(StringUtils.EMPTY);
+        var callback = createCallback(blames, locations);
+
+        var shallowCommit = createCommit(TIME);
+        var lastCommitRunner = createLastCommitRunner();
+        when(lastCommitRunner.run(RELATIVE_PATH)).thenReturn(Optional.of(shallowCommit));
+
+        callback.run(
+                BUILDER,
+                RELATIVE_PATH,
+                createBlameRunner(createResult(1)),
+                lastCommitRunner,
+                Set.of(shallowCommit.getId()),
+                log);
+
+        var blame = blames.getBlame(RELATIVE_PATH);
+        assertThat(blame.getName(0)).isEqualTo(EMPTY);
+        assertThat(blame.getEmail(0)).isEqualTo(EMPTY);
+        assertThat(blame.getCommit(0)).isEqualTo(EMPTY);
+        assertThat(log.getErrorMessages()).isEmpty();
+    }
+
+    @Test
+    void shouldLogErrorIfReadingShallowCommitsFails(@TempDir final File workTree)
+            throws IOException, InterruptedException {
+        var repository = mock(Repository.class);
+        when(repository.getWorkTree()).thenReturn(workTree);
+        var objectDatabase = mock(ObjectDatabase.class);
+        when(repository.getObjectDatabase()).thenReturn(objectDatabase);
+        when(objectDatabase.getShallowCommits()).thenThrow(new IOException("shallow error"));
+
+        var callback = new BlameCallback(new FileLocations(), new Blames(), mock(ObjectId.class));
+        var result = callback.invoke(repository, mock(VirtualChannel.class));
+
+        assertThat(result.getErrorMessages()).anyMatch(m -> m.contains("shallow error"));
+        verify(objectDatabase, never()).close();
     }
 }
