@@ -15,6 +15,7 @@ import io.jenkins.plugins.forensics.blame.FileLocations;
 import io.jenkins.plugins.forensics.git.blame.GitBlamer.BlameCallback;
 import io.jenkins.plugins.forensics.git.blame.GitBlamer.BlameRunner;
 import io.jenkins.plugins.forensics.git.blame.GitBlamer.LastCommitRunner;
+import io.jenkins.plugins.forensics.git.util.RemoteResultWrapper;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -97,6 +98,25 @@ class GitBlamerTest {
 
         assertThat(blames.isEmpty()).isTrue();
         assertThat(log.getErrorMessages()).isEmpty();
+    }
+
+    @Test
+    void shouldLogMessagesOfRemoteCallback() throws InterruptedException, IOException {
+        var result = new RemoteResultWrapper<>(new Blames(), "Errors while running Git blame:");
+        result.logInfo("Remote info");
+        result.logException(new JGitInternalException("Missing object"), "Remote error");
+
+        GitClient gitClient = mock(GitClient.class);
+        when(gitClient.revParse(HEAD)).thenReturn(mock(ObjectId.class));
+        when(gitClient.withRepository(any())).thenReturn(result);
+
+        var blamer = new GitBlamer(gitClient, HEAD);
+        var log = new FilteredLog(StringUtils.EMPTY);
+        var blames = blamer.blame(new FileLocations(), log);
+
+        assertThat(blames).isEmpty();
+        assertThat(log.getInfoMessages()).contains("Remote info");
+        assertThat(log.getErrorMessages()).isNotEmpty().containsExactlyElementsOf(result.getErrorMessages());
     }
 
     private GitClient createStubbedClientWithException(final Exception exception)

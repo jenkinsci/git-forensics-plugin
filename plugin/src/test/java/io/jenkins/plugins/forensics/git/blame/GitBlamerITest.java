@@ -94,6 +94,22 @@ class GitBlamerITest extends GitITest {
         assertThat(request.getCommit(0)).isEqualTo(getHead());
     }
 
+    /**
+     * Verifies that errors that occur while blaming a file on the agent are reported in the log.
+     */
+    @Test
+    void shouldReportErrorIfFileIsNotInRepository() {
+        var locations = new FileLocations();
+        locations.addLine("missing.txt", 1);
+
+        var log = createLog();
+        var blames = createBlamer().blame(locations, log);
+
+        assertThat(blames).isEmpty();
+        assertThat(log.getErrorMessages())
+                .contains("Errors while running Git blame:", "- no blame results for file 'missing.txt'");
+    }
+
     private FilteredLog createLog() {
         return new FilteredLog(StringUtils.EMPTY);
     }
