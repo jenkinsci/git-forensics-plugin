@@ -15,7 +15,6 @@ import io.jenkins.plugins.forensics.git.util.AbstractRepositoryCallback;
 import io.jenkins.plugins.forensics.git.util.RemoteResultWrapper;
 import java.io.IOException;
 import java.io.Serial;
-import java.util.Collections;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.StreamSupport;
@@ -152,30 +151,6 @@ class GitBlamer extends Blamer {
         }
 
         /**
-         * Runs Git blame for one file.
-         *
-         * @param builder
-         *         the builder to use to create {@link FileBlame} instances
-         * @param relativePath
-         *         the file to get the blames for (relative path)
-         * @param blameRunner
-         *         the runner to invoke Git blame
-         * @param lastCommitRunner
-         *         the runner to find the last commit
-         * @param log
-         *         the log
-         */
-        @VisibleForTesting
-        void run(
-                final FileBlameBuilder builder,
-                final String relativePath,
-                final BlameRunner blameRunner,
-                final LastCommitRunner lastCommitRunner,
-                final FilteredLog log) {
-            run(builder, relativePath, blameRunner, lastCommitRunner, Collections.emptySet(), log);
-        }
-
-        /**
          * Runs Git blame for one file, ignoring commits that form the shallow clone boundary.
          *
          * @param builder
@@ -220,17 +195,13 @@ class GitBlamer extends Blamer {
             }
         }
 
-        @SuppressWarnings("PMD.CloseResource") // Repository owns ObjectDatabase lifecycle
         private Set<ObjectId> getShallowCommits(final Repository repository, final FilteredLog log) {
-            var objectDatabase = repository.getObjectDatabase();
-            if (objectDatabase != null) {
-                try {
-                    return objectDatabase.getShallowCommits();
-                } catch (IOException exception) {
-                    log.logException(exception, "- error reading shallow boundary commits");
-                }
+            try {
+                return repository.getObjectDatabase().getShallowCommits();
+            } catch (IOException exception) {
+                log.logException(exception, "- error reading shallow boundary commits");
+                return Set.of();
             }
-            return Collections.emptySet();
         }
 
         private void fillWithBlameResult(

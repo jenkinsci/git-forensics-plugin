@@ -157,7 +157,7 @@ class GitBlamerTest {
 
         BlameRunner runner = mock(BlameRunner.class);
         when(runner.run(RELATIVE_PATH)).thenThrow(exception);
-        callback.run(BUILDER, RELATIVE_PATH, runner, createLastCommitRunner(), log);
+        callback.run(BUILDER, RELATIVE_PATH, runner, createLastCommitRunner(), Set.of(), log);
 
         assertThat(log.getErrorMessages()).isNotEmpty();
         assertThat(log.getErrorMessages().get(0))
@@ -178,7 +178,7 @@ class GitBlamerTest {
 
         stubResultForIndex(result, 0);
 
-        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), log);
+        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), Set.of(), log);
 
         verifyResult(blames.getBlame(RELATIVE_PATH), 1);
     }
@@ -202,7 +202,7 @@ class GitBlamerTest {
         stubResultForIndex(result, 0);
         stubResultForIndex(result, 1);
 
-        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), log);
+        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), Set.of(), log);
 
         assertThat(blames.contains(RELATIVE_PATH)).isTrue();
         var blame = blames.getBlame(RELATIVE_PATH);
@@ -236,7 +236,7 @@ class GitBlamerTest {
         var blameRunner = createBlameRunner(result);
         var lastCommitRunner = createLastCommitRunner();
 
-        callback.run(BUILDER, RELATIVE_PATH, blameRunner, lastCommitRunner, log);
+        callback.run(BUILDER, RELATIVE_PATH, blameRunner, lastCommitRunner, Set.of(), log);
 
         var blame = blames.getBlame(RELATIVE_PATH);
         verifyResult(blame, 1);
@@ -246,7 +246,7 @@ class GitBlamerTest {
         assertThat(blame.getCommit(3)).isEqualTo(EMPTY);
         assertThat(blame.getTime(3)).isEqualTo(EMPTY_TIME);
 
-        callback.run(BUILDER, "otherFile", blameRunner, lastCommitRunner, log);
+        callback.run(BUILDER, "otherFile", blameRunner, lastCommitRunner, Set.of(), log);
         assertThat(log.getErrorMessages()).contains("- no blame results for file 'otherFile'");
     }
 
@@ -262,7 +262,7 @@ class GitBlamerTest {
         var result = createResult(1);
         when(result.getSourceAuthor(0)).thenReturn(new PersonIdent(NAME, EMAIL));
 
-        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), log);
+        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), Set.of(), log);
 
         var blame = blames.getBlame(RELATIVE_PATH);
         assertThat(blame.getEmail(1)).isEqualTo(EMAIL);
@@ -284,7 +284,7 @@ class GitBlamerTest {
         var commit = createCommit();
         when(result.getSourceCommit(0)).thenReturn(commit);
 
-        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), log);
+        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), Set.of(), log);
 
         var blame = blames.getBlame(RELATIVE_PATH);
         assertThat(blame.getEmail(1)).isEqualTo(EMPTY);
@@ -308,7 +308,7 @@ class GitBlamerTest {
         when(result.getSourceAuthor(0)).thenReturn(null);
         when(result.getSourceCommitter(0)).thenReturn(new PersonIdent(NAME + 1, EMAIL + 1));
 
-        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), log);
+        callback.run(BUILDER, RELATIVE_PATH, createBlameRunner(result), createLastCommitRunner(), Set.of(), log);
 
         var blame = blames.getBlame(RELATIVE_PATH);
         verifyResult(blame, 1);
@@ -383,6 +383,7 @@ class GitBlamerTest {
         var repository = mock(Repository.class);
 
         when(repository.getWorkTree()).thenReturn(new File("/"));
+        when(repository.getObjectDatabase()).thenReturn(mock(ObjectDatabase.class));
 
         var locations = new FileLocations();
         var blames = new Blames();
