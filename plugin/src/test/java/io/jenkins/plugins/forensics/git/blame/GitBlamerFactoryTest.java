@@ -4,6 +4,7 @@ import static io.jenkins.plugins.forensics.assertions.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import edu.hm.hafner.util.FilteredLog;
+import edu.hm.hafner.util.PathUtil;
 import hudson.EnvVars;
 import hudson.FilePath;
 import hudson.model.Run;
@@ -93,6 +94,58 @@ class GitBlamerFactoryTest {
                 .isEmpty();
         assertThat(logger.getInfoMessages()).contains(GitRepositoryValidator.INFO_SHALLOW_CLONE);
         assertThat(logger.getErrorMessages()).isEmpty();
+    }
+
+    @Test
+    void shouldCreateNullBlamerOnShallowGitWithDepthOne() {
+        CloneOption shallowCloneOption = mock(CloneOption.class);
+        when(shallowCloneOption.isShallow()).thenReturn(true);
+        when(shallowCloneOption.getDepth()).thenReturn(1);
+
+        GitSCM git = mock(GitSCM.class);
+        when(git.getExtensions()).thenReturn(new DescribableList<>(Saveable.NOOP, Lists.list(shallowCloneOption)));
+
+        var logger = createLogger();
+
+        var factory = new GitBlamerFactory();
+
+        assertThat(factory.createBlamer(git, mock(Run.class), createWorkTreeStub(), NULL_LISTENER, logger))
+                .isEmpty();
+        assertThat(logger.getInfoMessages()).contains(GitRepositoryValidator.INFO_SHALLOW_CLONE);
+        assertThat(logger.getErrorMessages()).isEmpty();
+    }
+
+    @Test
+    void shouldCreateBlamerOnShallowGitWithDepthGreaterThanOne() throws IOException, InterruptedException {
+        CloneOption shallowCloneOption = mock(CloneOption.class);
+        when(shallowCloneOption.isShallow()).thenReturn(true);
+        when(shallowCloneOption.getDepth()).thenReturn(50);
+
+        GitSCM git = mock(GitSCM.class);
+        when(git.getExtensions()).thenReturn(new DescribableList<>(Saveable.NOOP, Lists.list(shallowCloneOption)));
+
+        Run<?, ?> run = mock(Run.class);
+        var envVars = new EnvVars();
+        envVars.put("GIT_COMMIT", "test_commit");
+        when(run.getEnvironment(NULL_LISTENER)).thenReturn(envVars);
+
+        GitClient gitClient = mock(GitClient.class);
+        var workspace = createWorkTreeStub();
+        when(gitClient.revParse(anyString())).thenReturn(mock(ObjectId.class));
+        when(gitClient.getWorkTree()).thenReturn(workspace);
+        when(git.createClient(NULL_LISTENER, envVars, run, workspace)).thenReturn(gitClient);
+
+        var logger = createLogger();
+
+        var factory = new GitBlamerFactory();
+        Optional<Blamer> blamer = factory.createBlamer(git, run, workspace, NULL_LISTENER, logger);
+
+        assertThat(blamer).isNotEmpty().containsInstanceOf(GitBlamer.class);
+        assertThat(logger.getErrorMessages()).isEmpty();
+        assertThat(logger.getInfoMessages())
+                .contains(GitRepositoryValidator.INFO_SHALLOW_CLONE_BLAME.formatted(50))
+                .contains("-> Git blamer successfully created in working tree '%s'"
+                        .formatted(new PathUtil().getAbsolutePath(workspace.getRemote())));
     }
 
     @Test
