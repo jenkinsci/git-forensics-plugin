@@ -25,6 +25,10 @@
     <f:checkbox />
   </f:entry>
 
+  <f:entry title="${%title.requiredResult}" field="requiredResult">
+    <f:select default="UNSTABLE"/>
+  </f:entry>
+
   <f:entry title="${%title.considerRunningBuild}" field="considerRunningBuild">
     <f:checkbox />
   </f:entry>
