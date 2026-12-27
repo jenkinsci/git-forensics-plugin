@@ -25,6 +25,8 @@ import jenkins.branch.DefaultBranchPropertyStrategy;
 import jenkins.plugins.git.GitSCMSource;
 import jenkins.scm.api.SCMSource;
 import org.apache.commons.lang3.StringUtils;
+import org.htmlunit.html.HtmlButton;
+import org.htmlunit.html.HtmlElement;
 import org.htmlunit.html.HtmlOption;
 import org.htmlunit.html.HtmlPage;
 import org.htmlunit.html.HtmlSelect;
@@ -942,7 +944,7 @@ class GitReferenceRecorderITest extends GitITest {
      *         if interacting with the Jenkins UI fails
      */
     @Test
-    @Issue("1229")
+    @Issue("https://github.com/jenkinsci/git-forensics-plugin/issues/1229")
     @SuppressWarnings("checkstyle:IllegalThrows")
     void shouldConfigureRequiredResultInUi() throws Exception {
         var job = createProject(FreeStyleProject.class, "ui-reference-recorder");
@@ -956,13 +958,13 @@ class GitReferenceRecorderITest extends GitITest {
 
             HtmlPage newJobPage = webClient.getPage(job, "configure");
             webClient.waitForBackgroundJavaScript(10_000);
-            var addActionButton = newJobPage.<org.htmlunit.html.HtmlButton>getFirstByXPath(
+            var addActionButton = newJobPage.<HtmlButton>getFirstByXPath(
                     "//button[contains(normalize-space(.), 'Add post-build action')]");
             assertThat(addActionButton).isNotNull();
             addActionButton.click();
             webClient.waitForBackgroundJavaScript(10_000);
 
-            var addRecorderItem = newJobPage.<org.htmlunit.html.HtmlElement>getFirstByXPath(
+            var addRecorderItem = newJobPage.<HtmlElement>getFirstByXPath(
                     "//button[contains(normalize-space(.), 'Discover Git reference build')] | //a[contains(normalize-space(.), 'Discover Git reference build')]");
             assertThat(addRecorderItem).isNotNull();
             addRecorderItem.click();
