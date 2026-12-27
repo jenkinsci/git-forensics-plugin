@@ -137,7 +137,7 @@ class GitBlamerITest extends GitITest {
      *         if the Git command is interrupted
      */
     @Test
-    @Issue("1293")
+    @Issue("https://github.com/jenkinsci/git-forensics-plugin/issues/1293")
     void shouldBlameShallowCloneWithDepthGreaterThanOne(@TempDir final File shallowDirectory)
             throws IOException, InterruptedException {
         writeFile(ADDITIONAL_FILE, "PRE_BOUNDARY\nBOUNDARY\nMID\nHEAD\n");
