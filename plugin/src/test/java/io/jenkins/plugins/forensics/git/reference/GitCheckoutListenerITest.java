@@ -2,18 +2,25 @@ package io.jenkins.plugins.forensics.git.reference;
 
 import static io.jenkins.plugins.forensics.git.assertions.Assertions.assertThat;
 
+import edu.hm.hafner.util.FilteredLog;
+import hudson.FilePath;
 import hudson.model.FreeStyleProject;
+import hudson.model.Run;
+import hudson.model.TaskListener;
 import hudson.plugins.git.BranchSpec;
 import hudson.plugins.git.GitSCM;
 import hudson.plugins.git.extensions.impl.CloneOption;
 import io.jenkins.plugins.forensics.git.util.GitCommitTextDecorator;
 import io.jenkins.plugins.forensics.git.util.GitITest;
 import io.jenkins.plugins.forensics.git.util.GitRepositoryValidator;
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junitpioneer.jupiter.Issue;
 
 /**
  * Integration tests of the recording of Git commits using the classes {@link GitCheckoutListener} and
@@ -257,6 +264,47 @@ class GitCheckoutListenerITest extends GitITest {
         assertThat(secondRecord.isMaxCommitsReached()).isFalse();
         assertThat(secondRecord.getSize()).isEqualTo(2);
         assertThat(secondRecord.getCommits()).containsExactly(commitB, commitA);
+    }
+
+    /**
+     * Creates a pipeline that checks out a library and the actual project from two different repositories. Verifies that
+     * the head of each repository is obtained from the corresponding SCM.
+     *
+     * @param libraryDirectory
+     *         the directory of the library repository
+     *
+     * @throws Exception
+     *         in case of an IO exception
+     */
+    @Test
+    @Issue("1307")
+    void shouldFindHeadOfEachRepository(@TempDir final File libraryDirectory) throws Exception {
+        git("clone", getGitRepositoryPath(), libraryDirectory.getAbsolutePath());
+        var libraryHead = getHead();
+        createAndCommitFile("Project.java", "project commit that is not part of the library");
+        var projectHead = getHead();
+
+        var job = createPipeline();
+        job.setDefinition(asStage(
+                createCheckoutStep(libraryDirectory.getAbsolutePath(), "library"),
+                createCheckoutStep(getGitRepositoryPath(), "project")));
+        var build = buildSuccessfully(job);
+
+        assertThat(findHead(build, libraryDirectory.getAbsolutePath())).isEqualTo(libraryHead);
+        assertThat(findHead(build, getGitRepositoryPath())).isEqualTo(projectHead);
+    }
+
+    private String createCheckoutStep(final String url, final String directory) {
+        return "checkout([$class: 'GitSCM', branches: [[name: 'main']], "
+                + "userRemoteConfigs: [[url: '" + url.replace('\\', '/') + "']], "
+                + "extensions: [[$class: 'RelativeTargetDirectory', relativeTargetDir: '" + directory + "']]])";
+    }
+
+    private String findHead(final Run<?, ?> build, final String url) {
+        var scm = createGitScm(url.replace('\\', '/'), List.of(new BranchSpec("main")));
+        return new GitRepositoryValidator(
+                        scm, build, new FilePath(new File(url)), TaskListener.NULL, new FilteredLog("Errors"))
+                .getHead();
     }
 
     private void amendLatestCommit(final String newMessage) {

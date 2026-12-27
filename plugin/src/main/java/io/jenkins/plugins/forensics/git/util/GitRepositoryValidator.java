@@ -7,6 +7,7 @@ import hudson.model.Run;
 import hudson.model.TaskListener;
 import hudson.plugins.git.GitException;
 import hudson.plugins.git.GitSCM;
+import hudson.plugins.git.Revision;
 import hudson.plugins.git.extensions.impl.CloneOption;
 import hudson.plugins.git.util.BuildData;
 import hudson.scm.SCM;
@@ -196,17 +197,29 @@ public class GitRepositoryValidator {
     }
 
     /**
-     * Returns the SCM build revision hash, falls back to GIT_COMMIT env var, or 'HEAD' if not set.
+     * Returns the commit that has been checked out in the current build for the associated SCM. If a build uses several
+     * Git repositories (e.g., a shared pipeline library and the actual project), then the environment variable
+     * GIT_COMMIT may refer to a different repository. Therefore, this variable is used only as a fallback if there is no
+     * checkout recorded for the associated SCM. If this variable is not set as well, then 'HEAD' will be returned.
      *
-     * @return a {@link GitClient}
+     * @return the commit ID of the head, or 'HEAD' if the commit ID is unknown
      */
     public String getHead() {
-        if (scm instanceof GitSCM gitSCM) {
-            BuildData buildData = gitSCM.getBuildData(build);
-            if (buildData != null && buildData.getLastBuiltRevision() != null) {
-                return buildData.getLastBuiltRevision().getSha1String();
-            }
+        return findCheckedOutCommit().orElseGet(this::getHeadFromEnvironment);
+    }
+
+    private Optional<String> findCheckedOutCommit() {
+        if (scm instanceof GitSCM git) {
+            // GitSCM also searches in previous builds: such an outdated commit must not be used for the current build
+            return Optional.ofNullable(git.getBuildData(build))
+                    .filter(build.getActions(BuildData.class)::contains)
+                    .map(BuildData::getLastBuiltRevision)
+                    .map(Revision::getSha1String);
         }
+        return Optional.empty();
+    }
+
+    private String getHeadFromEnvironment() {
         try {
             var environment = build.getEnvironment(listener);
             return environment.getOrDefault("GIT_COMMIT", HEAD);
