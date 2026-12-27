@@ -6,19 +6,26 @@ import static org.mockito.Mockito.*;
 import edu.hm.hafner.util.FilteredLog;
 import hudson.EnvVars;
 import hudson.FilePath;
+import hudson.model.Result;
 import hudson.model.Run;
 import hudson.model.Saveable;
 import hudson.model.TaskListener;
 import hudson.plugins.git.GitSCM;
+import hudson.plugins.git.Revision;
 import hudson.plugins.git.extensions.impl.CloneOption;
+import hudson.plugins.git.util.Build;
+import hudson.plugins.git.util.BuildData;
 import hudson.scm.NullSCM;
+import hudson.scm.SCM;
 import hudson.util.DescribableList;
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import org.assertj.core.util.Lists;
 import org.eclipse.jgit.lib.ObjectId;
 import org.jenkinsci.plugins.gitclient.GitClient;
 import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.Issue;
 
 /**
  * Tests the class {@link GitRepositoryValidator}.
@@ -27,6 +34,8 @@ import org.junit.jupiter.api.Test;
  */
 class GitRepositoryValidatorTest {
     private static final TaskListener NULL_LISTENER = TaskListener.NULL;
+    private static final String PROJECT_COMMIT = "28af63def44286729e3b19b03464d100fd1d0587";
+    private static final String LIBRARY_COMMIT = "a6d0ef09ab3c418e370449a884da99b8190ae950";
 
     @Test
     void isGitRepositoryShouldReturnFalseForNonGitScm() {
@@ -140,6 +149,65 @@ class GitRepositoryValidatorTest {
                 createShallowGitScm(), null, createWorkTree(), NULL_LISTENER, createLogger());
 
         assertThat(validator.isShallowClone()).isTrue();
+    }
+
+    @Test
+    @Issue("https://github.com/jenkinsci/git-forensics-plugin/issues/1307")
+    void shouldUseCommitOfScmRatherThanCommitOfEnvironment() throws IOException, InterruptedException {
+        var buildData = createBuildData(PROJECT_COMMIT);
+        var run = createRun(new EnvVars("GIT_COMMIT", LIBRARY_COMMIT), buildData);
+
+        assertThat(createValidator(createGitScm(run, buildData), run).getHead()).isEqualTo(PROJECT_COMMIT);
+    }
+
+    @Test
+    void shouldIgnoreCommitOfPreviousBuild() throws IOException, InterruptedException {
+        var previousBuildData = createBuildData(PROJECT_COMMIT);
+        var run = createRun(new EnvVars("GIT_COMMIT", LIBRARY_COMMIT));
+
+        assertThat(createValidator(createGitScm(run, previousBuildData), run).getHead())
+                .isEqualTo(LIBRARY_COMMIT);
+    }
+
+    @Test
+    void shouldUseCommitOfEnvironmentIfRevisionIsMissing() throws IOException, InterruptedException {
+        var buildData = new BuildData();
+        var run = createRun(new EnvVars("GIT_COMMIT", LIBRARY_COMMIT), buildData);
+
+        assertThat(createValidator(createGitScm(run, buildData), run).getHead()).isEqualTo(LIBRARY_COMMIT);
+    }
+
+    @Test
+    void shouldUseHeadIfCommitIsUnknown() throws IOException, InterruptedException {
+        var run = createRun(new EnvVars());
+
+        assertThat(createValidator(createNonShallowGitScm(), run).getHead()).isEqualTo("HEAD");
+        assertThat(createValidator(new NullSCM(), run).getHead()).isEqualTo("HEAD");
+    }
+
+    private GitRepositoryValidator createValidator(final SCM scm, final Run<?, ?> run) {
+        return new GitRepositoryValidator(scm, run, createWorkTree(), NULL_LISTENER, createLogger());
+    }
+
+    private Run<?, ?> createRun(final EnvVars environment, final BuildData... buildData)
+            throws IOException, InterruptedException {
+        Run<?, ?> run = mock(Run.class);
+        when(run.getEnvironment(NULL_LISTENER)).thenReturn(environment);
+        when(run.getActions(BuildData.class)).thenReturn(List.of(buildData));
+        return run;
+    }
+
+    private GitSCM createGitScm(final Run<?, ?> run, final BuildData buildData) {
+        var git = createNonShallowGitScm();
+        when(git.getBuildData(run)).thenReturn(buildData);
+        return git;
+    }
+
+    private BuildData createBuildData(final String commit) {
+        var revision = new Revision(ObjectId.fromString(commit));
+        var buildData = new BuildData();
+        buildData.saveBuild(new Build(revision, 1, Result.SUCCESS));
+        return buildData;
     }
 
     private GitSCM createNonShallowGitScm() {
