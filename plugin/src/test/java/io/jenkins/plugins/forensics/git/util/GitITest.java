@@ -262,7 +262,7 @@ public abstract class GitITest extends IntegrationTestWithJenkinsPerTest {
                 try (var git = new Git(repository)) {
                     testCase.run(repository, git);
                 } catch (GitAPIException exception) {
-                    // ignore
+                    throw new AssertionError(exception);
                 }
                 return null; // not needed
             });
