@@ -11,6 +11,7 @@ import hudson.plugins.git.extensions.impl.CloneOption;
 import hudson.plugins.git.util.BuildData;
 import hudson.scm.SCM;
 import java.io.IOException;
+import java.util.Optional;
 import org.jenkinsci.plugins.gitclient.GitClient;
 
 /**
@@ -24,6 +25,11 @@ public class GitRepositoryValidator {
     @VisibleForTesting
     public static final String INFO_SHALLOW_CLONE =
             "Skipping issues blame since Git has been configured with shallow clone";
+
+    /** Info message when a shallow clone with depth greater than 1 is detected and blame is limited. */
+    @VisibleForTesting
+    public static final String INFO_SHALLOW_CLONE_BLAME =
+            "Git has been configured with shallow clone (depth %d) - blame will be limited to the available commits";
 
     /** Info message when a shallow clone is detected but commit recording is still performed. */
     @VisibleForTesting
@@ -74,7 +80,7 @@ public class GitRepositoryValidator {
      */
     public boolean isGitRepository() {
         if (scm instanceof GitSCM) {
-            return isValidGitRoot((GitSCM) scm, false);
+            return isValidGitRoot((GitSCM) scm, ShallowClonePolicy.ALLOW);
         }
         logger.logInfo("SCM '%s' is not of type GitSCM", scm.getType());
         return false;
@@ -82,14 +88,29 @@ public class GitRepositoryValidator {
 
     /**
      * Returns whether the specified working tree contains a valid Git repository with full history (no shallow
-     * clone). This is required for operations that need full commit history, such as blame analysis and
-     * repository mining.
+     * clone). This is required for operations that need full commit history, such as repository mining and delta
+     * calculation.
      *
      * @return {@code true} if the working tree contains a valid non-shallow repository, {@code false} otherwise
      */
     public boolean isFullGitRepository() {
         if (scm instanceof GitSCM) {
-            return isValidGitRoot((GitSCM) scm, true);
+            return isValidGitRoot((GitSCM) scm, ShallowClonePolicy.REJECT);
+        }
+        logger.logInfo("SCM '%s' is not of type GitSCM", scm.getType());
+        return false;
+    }
+
+    /**
+     * Returns whether the specified working tree contains a valid Git repository suitable for blame analysis. Shallow
+     * clones with a configured depth greater than 1 are accepted, though blame results will be limited to the available
+     * commit history.
+     *
+     * @return {@code true} if the working tree contains a valid repository for blame analysis, {@code false} otherwise
+     */
+    public boolean isGitRepositoryForBlame() {
+        if (scm instanceof GitSCM) {
+            return isValidGitRoot((GitSCM) scm, ShallowClonePolicy.ALLOW_DEPTH_GREATER_THAN_ONE);
         }
         logger.logInfo("SCM '%s' is not of type GitSCM", scm.getType());
         return false;
@@ -104,13 +125,10 @@ public class GitRepositoryValidator {
         return scm instanceof GitSCM && isShallow((GitSCM) scm);
     }
 
-    private boolean isValidGitRoot(final GitSCM git, final boolean rejectShallowClone) {
-        if (isShallow(git)) {
-            if (rejectShallowClone) {
-                logger.logInfo(INFO_SHALLOW_CLONE);
-                return false;
-            }
-            logger.logInfo(INFO_SHALLOW_CLONE_COMMIT_RECORDING);
+    private boolean isValidGitRoot(final GitSCM git, final ShallowClonePolicy policy) {
+        var shallowOption = findShallowCloneOption(git);
+        if (shallowOption.isPresent() && !acceptShallowClone(shallowOption.get(), policy)) {
+            return false;
         }
 
         try {
@@ -126,10 +144,41 @@ public class GitRepositoryValidator {
         return false;
     }
 
+    private boolean acceptShallowClone(final CloneOption shallowOption, final ShallowClonePolicy policy) {
+        if (policy == ShallowClonePolicy.REJECT) {
+            logger.logInfo(INFO_SHALLOW_CLONE);
+            return false;
+        }
+        if (policy == ShallowClonePolicy.ALLOW_DEPTH_GREATER_THAN_ONE) {
+            var depth = shallowOption.getDepth();
+            if (depth == null || depth <= 1) {
+                logger.logInfo(INFO_SHALLOW_CLONE);
+                return false;
+            }
+            logger.logInfo(INFO_SHALLOW_CLONE_BLAME, depth);
+            return true;
+        }
+        logger.logInfo(INFO_SHALLOW_CLONE_COMMIT_RECORDING);
+        return true;
+    }
+
     private boolean isShallow(final GitSCM git) {
+        return findShallowCloneOption(git).isPresent();
+    }
+
+    private Optional<CloneOption> findShallowCloneOption(final GitSCM git) {
         var option = git.getExtensions().get(CloneOption.class);
 
-        return option != null && option.isShallow();
+        if (option != null && option.isShallow()) {
+            return Optional.of(option);
+        }
+        return Optional.empty();
+    }
+
+    private enum ShallowClonePolicy {
+        ALLOW,
+        ALLOW_DEPTH_GREATER_THAN_ONE,
+        REJECT
     }
 
     /**

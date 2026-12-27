@@ -70,8 +70,7 @@ public class GitDeltaCalculator extends DeltaCalculator {
                 try {
                     RemoteResultWrapper<Delta> wrapped =
                             git.withRepository(new DeltaRepositoryCallback(currentCommit, referenceCommit));
-                    wrapped.getInfoMessages().forEach(log::logInfo);
-                    wrapped.getErrorMessages().forEach(log::logError);
+                    log.merge(wrapped);
                     return Optional.of(wrapped.getResult());
                 } catch (IOException | InterruptedException exception) {
                     log.logException(exception, DELTA_ERROR);
