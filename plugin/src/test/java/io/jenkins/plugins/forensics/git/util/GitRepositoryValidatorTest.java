@@ -152,7 +152,7 @@ class GitRepositoryValidatorTest {
     }
 
     @Test
-    @Issue("1307")
+    @Issue("https://github.com/jenkinsci/git-forensics-plugin/issues/1307")
     void shouldUseCommitOfScmRatherThanCommitOfEnvironment() throws IOException, InterruptedException {
         var buildData = createBuildData(PROJECT_COMMIT);
         var run = createRun(new EnvVars("GIT_COMMIT", LIBRARY_COMMIT), buildData);

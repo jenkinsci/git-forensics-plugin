@@ -277,7 +277,7 @@ class GitCheckoutListenerITest extends GitITest {
      *         in case of an IO exception
      */
     @Test
-    @Issue("1307")
+    @Issue("https://github.com/jenkinsci/git-forensics-plugin/issues/1307")
     void shouldFindHeadOfEachRepository(@TempDir final File libraryDirectory) throws Exception {
         git("clone", getGitRepositoryPath(), libraryDirectory.getAbsolutePath());
         var libraryHead = getHead();
