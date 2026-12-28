@@ -140,6 +140,7 @@ There you will see the number of new commits and a link to open the repository b
 For pull requests (or more generally: for jobs that have a reference build defined) the Git Forensics plugin collects 
 a statistical summary for all containing commits. 
 This includes the commits count, the changed files count, and the added and deleted lines in those commits. 
+Merge commits are not counted, since the merged commits are already part of the statistics.
 This information will be available as a summary for each build: 
 
 ![Commits Statistics](doc/images/commits-statistics.png)

@@ -203,7 +203,7 @@ public class CommitStatisticsStep extends Recorder implements SimpleBuildStep {
             final String ancestor)
             throws IOException, InterruptedException {
         RemoteResultWrapper<ArrayList<CommitDiffItem>> wrapped =
-                gitClient.withRepository(new RepositoryStatisticsCallback(ancestor));
+                gitClient.withRepository(new CommitStatisticsCallback(ancestor));
         List<CommitDiffItem> commits = wrapped.getResult();
         logger.merge(wrapped);
         CommitStatistics.logCommits(commits, logger);

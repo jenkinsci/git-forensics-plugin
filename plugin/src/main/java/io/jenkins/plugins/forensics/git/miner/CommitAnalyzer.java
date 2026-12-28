@@ -52,6 +52,54 @@ class CommitAnalyzer {
         return commitsOfBuild;
     }
 
+    /**
+     * Analyzes the commits that are reachable from HEAD but not from the specified baseline commit. Each commit is
+     * compared with its parent, so the changes of the baseline are never part of the result.
+     *
+     * @param repository
+     *         the repository to scan
+     * @param git
+     *         the Git API wrapper
+     * @param baselineCommitId
+     *         the ID of the baseline commit
+     * @param logger
+     *         the logger to use
+     *
+     * @return the changes of the commits since the baseline
+     * @throws IOException
+     *         if the commits cannot be read
+     */
+    List<CommitDiffItem> runSinceBaseline(
+            final Repository repository, final Git git, final String baselineCommitId, final FilteredLog logger)
+            throws IOException {
+        List<RevCommit> commits = new CommitCollector().findCommitsSinceBaseline(repository, baselineCommitId, logger);
+        logger.logInfo("Found %d commits (without merge commits) since '%s'", commits.size(), baselineCommitId);
+
+        var fileNameBuilder = new TreeStringBuilder();
+        List<CommitDiffItem> changes = new ArrayList<>();
+        for (RevCommit commit : commits) {
+            changes.addAll(new DiffsCollector()
+                    .getDiffsForCommit(
+                            repository,
+                            git,
+                            createFromRevCommit(commit),
+                            createTreeIteratorForParent(commit, repository, logger),
+                            fileNameBuilder,
+                            logger));
+        }
+        fileNameBuilder.dedup();
+
+        return changes;
+    }
+
+    private AbstractTreeIterator createTreeIteratorForParent(
+            final RevCommit commit, final Repository repository, final FilteredLog logger) throws IOException {
+        if (commit.getParentCount() == 0) {
+            return new EmptyTreeIterator();
+        }
+        return createTreeIteratorFor(commit.getParent(0).getName(), repository, logger);
+    }
+
     private CommitDiffItem createFromRevCommit(final RevCommit newCommit) {
         return new CommitDiffItem(newCommit.getName(), getAuthor(newCommit), newCommit.getCommitTime());
     }
