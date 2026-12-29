@@ -1,7 +1,7 @@
 package io.jenkins.plugins.forensics.git.reference;
 
-import static io.jenkins.plugins.forensics.assertions.Assertions.*;
-import static org.jvnet.hudson.test.JenkinsRule.*;
+import static io.jenkins.plugins.forensics.assertions.Assertions.assertThat;
+import static org.jvnet.hudson.test.JenkinsRule.getLog;
 
 import com.cloudbees.hudson.plugins.folder.computed.FolderComputation;
 import edu.hm.hafner.util.PathUtil;
@@ -50,7 +50,7 @@ import org.junitpioneer.jupiter.Issue;
 // TODO: add test case that merges with master
 // TODO: add freestyle tests
 // TODO: add test if a recorded reference build is deleted afterwards
-@SuppressWarnings({"PMD.VariableDeclarationUsageDistance", "checkstyle:IllegalCatch"})
+@SuppressWarnings({"PMD.VariableDeclarationUsageDistance", "checkstyle:IllegalCatch", "PMD.ControlFlowInTest"})
 class GitReferenceRecorderITest extends GitITest {
     private static final String FORENSICS_API_URL = "https://github.com/jenkinsci/forensics-api-plugin.git";
 
