@@ -513,7 +513,7 @@ class GitReferenceRecorderITest extends GitITest {
         createBranchAndAddCommits(feature, "targetBranch: '" + target + "'");
 
         buildProject(project);
-        var featureBuild = verifyBuild(project, 1, feature, StringUtils.upperCase(feature));
+        var featureBuild = verifyBuild(project, 1, feature, StringUtils.upperCase(feature, Locale.ENGLISH));
         verifyRecordSize(featureBuild, 3);
 
         assertThat(featureBuild.getAction(ReferenceBuild.class))
