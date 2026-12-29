@@ -54,7 +54,7 @@
     <dependency>
       <groupId>org.jenkins-ci</groupId>
       <artifactId>acceptance-test-harness</artifactId>
-      <version>6799.vca_4b_d2b_54d92</version>
+      <version>6846.vd6fedf4a_7a_a_6</version>
     </dependency>
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
