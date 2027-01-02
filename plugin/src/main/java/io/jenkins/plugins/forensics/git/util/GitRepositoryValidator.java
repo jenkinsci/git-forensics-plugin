@@ -2,6 +2,7 @@ package io.jenkins.plugins.forensics.git.util;
 
 import edu.hm.hafner.util.FilteredLog;
 import edu.hm.hafner.util.VisibleForTesting;
+import hudson.EnvVars;
 import hudson.FilePath;
 import hudson.model.Run;
 import hudson.model.TaskListener;
@@ -18,6 +19,12 @@ import org.jenkinsci.plugins.gitclient.GitClient;
 /**
  * Inspects a given working tree and determines if this path is a valid Git repository that can be used to run one of
  * the forensics analyzers.
+ *
+ * <p>The commit that is validated is the commit that the build data of the associated SCM has recorded. If no commit
+ * has been recorded for the SCM, then the {@code HEAD} of the inspected working tree is validated instead of the
+ * {@code GIT_COMMIT} of the build environment: a build may collect several repositories (pipeline libraries, several
+ * checkouts, or the collections of a parallel pipeline that runs on several agents), and the environment then holds
+ * the commit of just one of them - a commit that another working tree does not necessarily contain.
  *
  * @author Ullrich Hafner
  */
@@ -134,14 +141,22 @@ public class GitRepositoryValidator {
 
         try {
             var gitClient = createClient();
-            if (gitClient.revParse(getHead()) != null) {
-                return true;
+            var commit = findCheckedOutCommit().orElse(HEAD);
+            try {
+                if (gitClient.revParse(commit) != null) {
+                    return true;
+                }
+            } catch (GitException exception) {
+                // the commit is not available in this working tree
             }
-        } catch (InterruptedException | GitException e) {
-            // ignore and skip the working tree
+            logger.logInfo("-> No commit '%s' found in work tree '%s'", commit, workTree);
+        } catch (GitException exception) {
+            logger.logException(
+                    exception, "Exception while creating a GitClient instance for work tree '%s'", workTree);
+        } catch (InterruptedException exception) {
+            logger.logException(exception, "Interrupted while inspecting work tree '%s'", workTree);
         }
 
-        logger.logInfo("Exception while creating a GitClient instance for work tree '%s'", workTree);
         return false;
     }
 
@@ -188,11 +203,22 @@ public class GitRepositoryValidator {
      * @return a {@link GitClient}
      */
     public GitClient createClient() {
+        var environment = getEnvironment();
+        var workingDirectory = new GitWorkingDirectory((GitSCM) scm, build, workTree, listener, logger);
         try {
-            var environment = build.getEnvironment(listener);
-            return ((GitSCM) scm).createClient(listener, environment, build, workTree);
-        } catch (IOException | InterruptedException e) {
-            throw new GitException(e);
+            return workingDirectory
+                    .withoutForeignDirectory(environment)
+                    .createClient(listener, environment, build, workTree);
+        } catch (IOException | InterruptedException exception) {
+            throw new GitException(exception);
+        }
+    }
+
+    private EnvVars getEnvironment() {
+        try {
+            return build.getEnvironment(listener);
+        } catch (IOException | InterruptedException exception) {
+            throw new GitException(exception);
         }
     }
 

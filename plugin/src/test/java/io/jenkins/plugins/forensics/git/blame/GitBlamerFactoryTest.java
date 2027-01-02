@@ -159,9 +159,9 @@ class GitBlamerFactoryTest {
 
         assertThat(gitChecker.createBlamer(createGitScm(), run, null, NULL_LISTENER, logger))
                 .isEmpty();
-        assertThat(logger.getErrorMessages()).isEmpty();
-        assertThat(logger.getInfoMessages())
-                .contains("Exception while creating a GitClient instance for work tree 'null'");
+        assertThat(logger.getErrorMessages())
+                .contains("Exception while creating a GitClient instance for work tree 'null'")
+                .anySatisfy(message -> assertThat(message).contains("java.io.IOException: Error"));
     }
 
     private GitSCM createGitScm() {

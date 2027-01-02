@@ -66,6 +66,27 @@ class GitRepositoryValidatorTest {
     }
 
     @Test
+    void isGitRepositoryShouldRejectRecordedCommitThatIsNotInWorkTree() throws IOException, InterruptedException {
+        GitSCM gitSCM = createNonShallowGitScm();
+        var buildData = createBuildData(PROJECT_COMMIT);
+        var environment = new EnvVars("GIT_COMMIT", PROJECT_COMMIT);
+        Run<?, ?> run = createRun(environment, buildData);
+        when(gitSCM.getBuildData(run)).thenReturn(buildData);
+        var workspace = createWorkTree();
+        GitClient gitClient = mock(GitClient.class);
+        when(gitSCM.createClient(NULL_LISTENER, environment, run, workspace)).thenReturn(gitClient);
+        when(gitClient.revParse(PROJECT_COMMIT)).thenReturn(null);
+        when(gitClient.revParse("HEAD")).thenReturn(mock(ObjectId.class));
+
+        var logger = createLogger();
+        var validator = new GitRepositoryValidator(gitSCM, run, workspace, NULL_LISTENER, logger);
+
+        assertThat(validator.isGitRepository()).isFalse();
+        assertThat(logger.getInfoMessages())
+                .anySatisfy(message -> assertThat(message).contains(PROJECT_COMMIT));
+    }
+
+    @Test
     void isGitRepositoryShouldReturnTrueForShallowClone() throws IOException, InterruptedException {
         GitSCM gitSCM = createShallowGitScm();
         Run<?, ?> run = mock(Run.class);
