@@ -53,7 +53,7 @@ import org.kohsuke.stapler.DataBoundSetter;
  *
  * @author Ullrich Hafner
  */
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
+@SuppressWarnings({"checkstyle:ClassFanOutComplexity", "checkstyle:ClassDataAbstractionCoupling"})
 public class CommitStatisticsStep extends Recorder implements SimpleBuildStep {
     private static final GitCommitTextDecorator RENDERER = new GitCommitTextDecorator();
 
@@ -131,6 +131,11 @@ public class CommitStatisticsStep extends Recorder implements SimpleBuildStep {
                 logger.logInfo("-> Skipping since reference build '%s' has no recorded commits", referenceBuild);
             }
         } else {
+            Optional<String> targetBaseline = resolveTargetBaseline(run, logger, repository, validator);
+            if (targetBaseline.isPresent()) {
+                computeStatsBasedOnTargetBaseline(run, logger, repository, validator, targetBaseline.get());
+                return;
+            }
             Run<?, ?> previousCompletedBuild = run.getPreviousCompletedBuild();
             if (previousCompletedBuild == null) {
                 logger.logInfo("-> Skipping step since no previous build has been completed yet");
@@ -138,6 +143,28 @@ public class CommitStatisticsStep extends Recorder implements SimpleBuildStep {
                 computeStatsBasedOnPreviousBuild(run, logger, repository, validator, previousCompletedBuild);
             }
         }
+    }
+
+    private Optional<String> resolveTargetBaseline(
+            final Run<?, ?> run, final FilteredLog logger, final SCM repository, final GitRepositoryValidator validator)
+            throws InterruptedException {
+        try {
+            return new TargetBaselineResolver(validator.createClient(), run, repository, logger).resolve();
+        } catch (IOException exception) {
+            logger.logException(exception, "Exception occurred while resolving the target baseline");
+            return Optional.empty();
+        }
+    }
+
+    private void computeStatsBasedOnTargetBaseline(
+            final Run<?, ?> run,
+            final FilteredLog logger,
+            final SCM repository,
+            final GitRepositoryValidator validator,
+            final String targetBaseline)
+            throws IOException, InterruptedException {
+        logger.logInfo("-> Using target baseline '%s'", renderCommit(targetBaseline));
+        extractStats(run, repository, validator.createClient(), logger, targetBaseline);
     }
 
     private void computeStatsBasedOnReferenceBuild(
