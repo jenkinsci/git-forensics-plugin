@@ -8,10 +8,15 @@ import hudson.EnvVars;
 import hudson.FilePath;
 import hudson.Launcher;
 import hudson.model.Job;
+import hudson.model.Result;
 import hudson.model.Run;
 import hudson.model.TaskListener;
+import hudson.plugins.git.Branch;
 import hudson.plugins.git.BranchSpec;
 import hudson.plugins.git.GitSCM;
+import hudson.plugins.git.Revision;
+import hudson.plugins.git.util.Build;
+import hudson.plugins.git.util.BuildData;
 import hudson.util.StreamTaskListener;
 import io.jenkins.plugins.util.IntegrationTestWithJenkinsPerTest;
 import java.io.File;
@@ -247,6 +252,54 @@ public abstract class GitITest extends IntegrationTestWithJenkinsPerTest {
      */
     protected GitSCM createGitScm(final String url, final List<BranchSpec> branches) {
         return new GitSCM(GitSCM.createRepoList(url, null), branches, null, null, Collections.emptyList());
+    }
+
+    /**
+     * Creates a {@link GitSCM} that points to the preconfigured Git repository.
+     *
+     * @return the SCM
+     */
+    protected GitSCM createScm() {
+        return createGitScm("file:///" + getGitRepositoryPath(), Collections.emptyList());
+    }
+
+    /**
+     * Returns the URL of the first repository configured in the specified SCM.
+     *
+     * @param scm
+     *         the SCM
+     *
+     * @return the repository URL
+     */
+    protected String getRepositoryUrl(final GitSCM scm) {
+        return scm.getRepositories().get(0).getURIs().get(0).toString();
+    }
+
+    /**
+     * Creates build data with a marked baseline, as recorded by the {@code collectGit} step.
+     *
+     * @param run
+     *         the build that collected the repository
+     * @param built
+     *         the commit that has been collected
+     * @param marked
+     *         the commit used as baseline
+     * @param remoteUrl
+     *         the remote URL of the repository
+     *
+     * @return the build data
+     */
+    protected BuildData createCollectedBuildData(
+            final Run<?, ?> run, final String built, final String marked, final String remoteUrl) {
+        var buildData = new BuildData();
+        buildData.addRemoteUrl(remoteUrl);
+
+        var markedCommit = ObjectId.fromString(marked);
+        var builtRevision = new Revision(ObjectId.fromString(built));
+        builtRevision.setBranches(List.of(new Branch(marked, markedCommit)));
+        buildData.saveBuild(new Build(new Revision(markedCommit), builtRevision, run.getNumber(), Result.SUCCESS));
+
+        return buildData;
     }
 
     /**

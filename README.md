@@ -146,7 +146,11 @@ This information will be available as a summary for each build:
 ![Commits Statistics](doc/images/commits-statistics.png)
 
 This information is also available for builds that do not have a reference build defined (see next section).
-In this case the statistics since the previous successful build will be shown.
+In this case the plugin tries to determine the target branch of the build: for a change request it uses the target
+commit that has been merged into the build, or otherwise the merge base of `HEAD` and the target branch. For a
+repository that has been collected with a recorded baseline (e.g. by the `collectGit` step of the
+[Git Collect plugin](https://github.com/jenkinsci/git-collect-plugin)), this baseline is used.
+If no such target baseline can be resolved, the statistics since the previous completed build will be shown.
 
 You can use this feature by enabling the pipeline step `gitDiffStat`.
 On the job level, this step also provides a trend chart for your Git commits. Your can choose from
