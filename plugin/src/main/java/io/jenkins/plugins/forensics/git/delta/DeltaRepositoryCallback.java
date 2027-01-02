@@ -133,8 +133,9 @@ public class DeltaRepositoryCallback extends AbstractRepositoryCallback<RemoteRe
     }
 
     /**
-     * Gets the ID of the edited file, which is represented by the passed {@link DiffEntry}. If it is a deleted file,
-     * the old ID before the edit is taken in order to provide always unique IDs.
+     * Gets the ID of the edited file, which is represented by the passed {@link DiffEntry}. The Git object ID depends on
+     * the content only, so it is combined with the path: otherwise, files with the same content would have the same ID.
+     * If it is a deleted file, the old values before the edit are used.
      *
      * @param diffEntry
      *         Represents the edits of a file
@@ -145,9 +146,9 @@ public class DeltaRepositoryCallback extends AbstractRepositoryCallback<RemoteRe
      */
     private String getFileId(final DiffEntry diffEntry, final FileEditType fileEditType) {
         if (FileEditType.DELETE == fileEditType) {
-            return diffEntry.getOldId().name();
+            return diffEntry.getOldId().name() + ":" + diffEntry.getOldPath();
         } else {
-            return diffEntry.getNewId().name();
+            return diffEntry.getNewId().name() + ":" + diffEntry.getNewPath();
         }
     }
 
