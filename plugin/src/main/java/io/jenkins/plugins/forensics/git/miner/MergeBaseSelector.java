@@ -3,8 +3,10 @@ package io.jenkins.plugins.forensics.git.miner;
 import hudson.remoting.VirtualChannel;
 import java.io.IOException;
 import java.io.Serial;
+import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
 import org.jenkinsci.plugins.gitclient.RepositoryCallback;
@@ -33,15 +35,27 @@ class MergeBaseSelector implements RepositoryCallback<String> {
         }
 
         var target = repository.resolve(latestCommit);
+        if (target == null) {
+            return "";
+        }
 
         try (var walk = new RevWalk(repository)) {
+            RevCommit headCommit;
+            RevCommit targetCommit;
+            try {
+                headCommit = walk.parseCommit(head);
+                targetCommit = walk.parseCommit(target);
+            } catch (MissingObjectException exception) {
+                return "";
+            }
+
             walk.setRevFilter(RevFilter.MERGE_BASE);
-            walk.markStart(repository.parseCommit(head));
-            walk.markStart(repository.parseCommit(target));
+            walk.markStart(headCommit);
+            walk.markStart(targetCommit);
 
             var next = walk.next();
             if (next == null) {
-                return latestCommit;
+                return "";
             }
             return next.getId().getName();
         }
