@@ -34,8 +34,7 @@
     <maven.deploy.skip>false</maven.deploy.skip>
 
     <!-- Library Dependencies Versions -->
-    <forensics-api.version>4.2037.ve70b_ed03df3c</forensics-api.version>
-    <coverage-model-api.version>0.88.0-19.v8438b_41b_a_6b_8</coverage-model-api.version>
+    <forensics-api.version>4.2039.vee3d5604f595</forensics-api.version>
     <eclipse-collections.version>9.2.0</eclipse-collections.version>
     <testcontainers.version>2.0.5</testcontainers.version>
 
@@ -107,13 +106,6 @@
     </dependency>
 
     <!-- Test Dependencies -->
-    <dependency>
-      <!-- Required to compile with the assertions of forensics-api -->
-      <groupId>io.jenkins.plugins</groupId>
-      <artifactId>coverage-model-api</artifactId>
-      <version>${coverage-model-api.version}</version>
-      <scope>test</scope>
-    </dependency>
     <dependency>
       <groupId>io.jenkins.plugins</groupId>
       <artifactId>data-tables-api</artifactId>
