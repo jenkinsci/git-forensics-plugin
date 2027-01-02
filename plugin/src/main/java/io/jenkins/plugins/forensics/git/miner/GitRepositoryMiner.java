@@ -59,7 +59,7 @@ public class GitRepositoryMiner extends RepositoryMiner {
                 latestCommitId = commits.get(0).getId();
             }
             var current = new RepositoryStatistics(latestCommitId);
-            current.addAll(previous);
+            current.addAll(previous.copy()); // do not change the statistics of the previous build
             Collections.reverse(commits); // make sure that we start with old commits to preserve the history
             current.addAll(commits);
             return current;

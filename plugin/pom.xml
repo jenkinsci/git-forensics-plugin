@@ -34,6 +34,8 @@
     <maven.deploy.skip>false</maven.deploy.skip>
 
     <!-- Library Dependencies Versions -->
+    <forensics-api.version>4.2037.ve70b_ed03df3c</forensics-api.version>
+    <coverage-model-api.version>0.88.0-19.v8438b_41b_a_6b_8</coverage-model-api.version>
     <eclipse-collections.version>9.2.0</eclipse-collections.version>
     <testcontainers.version>2.0.5</testcontainers.version>
 
@@ -42,6 +44,39 @@
       --add-opens java.base/java.io=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens
       java.base/java.util.concurrent=ALL-UNNAMED</argLine>
   </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <!-- Minimum versions required by forensics-api, remove when the BOM provides these versions -->
+      <dependency>
+        <groupId>io.jenkins.plugins</groupId>
+        <artifactId>data-tables-api</artifactId>
+        <version>2.3.8-1673.vf661a_d2c895c</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jenkins.plugins</groupId>
+        <artifactId>data-tables-api</artifactId>
+        <version>2.3.8-1673.vf661a_d2c895c</version>
+        <classifier>tests</classifier>
+      </dependency>
+      <dependency>
+        <groupId>io.jenkins.plugins</groupId>
+        <artifactId>echarts-api</artifactId>
+        <version>6.1.0-1400.va_e72464c2d40</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jenkins.plugins</groupId>
+        <artifactId>plugin-util-api</artifactId>
+        <version>7.1450.v332b_9d8a_c2df</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jenkins.plugins</groupId>
+        <artifactId>plugin-util-api</artifactId>
+        <version>7.1450.v332b_9d8a_c2df</version>
+        <classifier>tests</classifier>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>
@@ -55,6 +90,7 @@
     <dependency>
       <groupId>io.jenkins.plugins</groupId>
       <artifactId>forensics-api</artifactId>
+      <version>${forensics-api.version}</version>
     </dependency>
     <dependency>
       <groupId>io.jenkins.plugins</groupId>
@@ -69,17 +105,25 @@
       <groupId>org.jenkins-ci.plugins</groupId>
       <artifactId>git</artifactId>
     </dependency>
+
+    <!-- Test Dependencies -->
+    <dependency>
+      <!-- Required to compile with the assertions of forensics-api -->
+      <groupId>io.jenkins.plugins</groupId>
+      <artifactId>coverage-model-api</artifactId>
+      <version>${coverage-model-api.version}</version>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>io.jenkins.plugins</groupId>
       <artifactId>data-tables-api</artifactId>
       <classifier>tests</classifier>
       <scope>test</scope>
     </dependency>
-
-    <!-- Test Dependencies -->
     <dependency>
       <groupId>io.jenkins.plugins</groupId>
       <artifactId>forensics-api</artifactId>
+      <version>${forensics-api.version}</version>
       <classifier>tests</classifier>
       <scope>test</scope>
     </dependency>

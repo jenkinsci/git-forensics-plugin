@@ -7,6 +7,7 @@ import io.jenkins.plugins.forensics.git.util.GitITest;
 import io.jenkins.plugins.forensics.miner.RepositoryStatistics;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.Issue;
 
 /**
  * Tests the class {@link GitRepositoryMiner}.
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 @SuppressWarnings("PMD.VariableDeclarationUsageDistance")
 class GitRepositoryMinerITest extends GitITest {
     private static final String OTHER_FILE = "file";
+    private static final String RENAMED_FILE = "renamed.txt";
     private static final FilteredLog LOG = new FilteredLog(StringUtils.EMPTY);
 
     /**
@@ -99,6 +101,41 @@ class GitRepositoryMinerITest extends GitITest {
                 .hasLinesOfCode(1)
                 .hasAbsoluteChurn(7)
                 .hasNumberOfCommits(4);
+    }
+
+    /**
+     * Verifies that the statistics of the previous build are not changed if new commits are mined.
+     *
+     * @throws InterruptedException
+     *         never thrown
+     */
+    @Test
+    @Issue("https://github.com/jenkinsci/git-forensics-plugin/issues/1385")
+    void shouldNotChangeStatisticsOfPreviousBuild() throws InterruptedException {
+        writeFileAsAuthorFoo("First\n");
+        var previous = createRepositoryStatistics();
+        var expected = createRepositoryStatistics();
+        assertThat(previous).isEqualTo(expected);
+
+        writeFileAsAuthorBar("First\nSecond\n");
+        git("mv", ADDITIONAL_FILE, RENAMED_FILE);
+        commit("Rename");
+
+        var current = new GitRepositoryMiner(createGitClient()).mine(previous, LOG);
+
+        assertThat(current).hasOnlyFiles(OTHER_FILE, RENAMED_FILE).hasLatestCommitId(getHead());
+        assertThat(current.get(RENAMED_FILE))
+                .hasFileName(RENAMED_FILE)
+                .hasNumberOfAuthors(2)
+                .hasNumberOfCommits(3)
+                .hasLinesOfCode(2);
+
+        assertThat(previous).isEqualTo(expected).hasOnlyFiles(OTHER_FILE, ADDITIONAL_FILE);
+        assertThat(previous.get(ADDITIONAL_FILE))
+                .hasFileName(ADDITIONAL_FILE)
+                .hasNumberOfAuthors(1)
+                .hasNumberOfCommits(1)
+                .hasLinesOfCode(1);
     }
 
     private RepositoryStatistics createRepositoryStatistics() throws InterruptedException {
