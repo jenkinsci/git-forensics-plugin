@@ -193,6 +193,57 @@ class GitDeltaCalculatorITest extends GitITest {
     }
 
     @Test
+    void shouldDetermineFilesWithSameContent() {
+        var job = createJobWithReferenceRecorder();
+
+        writeFile("first", "Test\n");
+        writeFile("second", "Test\n");
+        addFile("first");
+        addFile("second");
+        commit("before");
+        var referenceBuild = buildSuccessfully(job);
+
+        writeFile("first", "Test\nAdded\n");
+        writeFile("second", "Test\nAdded\n");
+        addFile("first");
+        addFile("second");
+        commit("after");
+        var build = buildSuccessfully(job);
+
+        var result = createDeltaCalculator().calculateDelta(build, referenceBuild, EMPTY_SCM_KEY, createLog());
+        assertThat(result).isNotEmpty();
+
+        assertThat(result.get().getFileChangesMap().values())
+                .extracting(FileChanges::getFileName)
+                .containsExactlyInAnyOrder("first", "second");
+        assertThat(result.get().getFileChangesMap().values())
+                .allSatisfy(changes -> assertThat(changes.getModifiedLines()).containsExactly(2));
+    }
+
+    @Test
+    void shouldDetermineDeletedFilesWithSameContent() {
+        var job = createJobWithReferenceRecorder();
+
+        writeFile("first", "Test\n");
+        writeFile("second", "Test\n");
+        addFile("first");
+        addFile("second");
+        commit("before");
+        var referenceBuild = buildSuccessfully(job);
+
+        git("rm", "first", "second");
+        commit("after");
+        var build = buildSuccessfully(job);
+
+        var result = createDeltaCalculator().calculateDelta(build, referenceBuild, EMPTY_SCM_KEY, createLog());
+        assertThat(result).isNotEmpty();
+
+        assertThat(result.get().getFileChangesMap().values())
+                .extracting(FileChanges::getOldFileName)
+                .containsExactlyInAnyOrder("first", "second");
+    }
+
+    @Test
     void shouldDetermineRenamedFile() {
         var job = createJobWithReferenceRecorder();
 
