@@ -101,9 +101,9 @@ class GitMinerFactoryTest {
 
         assertThat(gitChecker.createMiner(git, run, createWorkTreeStub(), NULL_LISTENER, logger))
                 .isEmpty();
-        assertThat(logger.getErrorMessages()).isEmpty();
-        assertThat(logger.getInfoMessages())
-                .contains("Exception while creating a GitClient instance for work tree '/'");
+        assertThat(logger.getErrorMessages())
+                .contains("Exception while creating a GitClient instance for work tree '/'")
+                .anySatisfy(message -> assertThat(message).contains("java.io.IOException: Error"));
     }
 
     private FilePath createWorkTreeStub() {
