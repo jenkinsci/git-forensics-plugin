@@ -605,17 +605,19 @@ class GitReferenceRecorderITest extends GitITest {
 
         var mainCommit = changeContentOfAdditionalFile(MAIN, CHANGED_CONTENT);
 
-        buildProject(project);
+        buildAgain(mainBuild.getParent());
         var nextMaster = verifyMainBuild(project, 2);
         verifyRecordSize(nextMaster, 2);
 
+        buildProject(project);
         var firstFeature = verifyFeatureBuild(project, 1);
         verifyRecordSize(firstFeature, 4);
 
+        // The reference build is main #2, so only the feature commit F1 is new relative to its merge base.
         assertThat(getCommitStatisticsOf(firstFeature))
-                .hasCommitCount(2)
-                .hasFilesCount(3)
-                .hasAddedLines(3)
+                .hasCommitCount(1)
+                .hasFilesCount(2)
+                .hasAddedLines(2)
                 .hasDeletedLines(2);
 
         assertThat(firstFeature.getAction(ReferenceBuild.class))
@@ -643,10 +645,13 @@ class GitReferenceRecorderITest extends GitITest {
                                 .formatted(DECORATOR.asText(mainCommit)),
                         "-> found build '#2' in reference job with matching commits");
 
+        // The diff starts at the merge base of HEAD and the reference build, which is the commit that added the
+        // additional file to main: it is already contained in the reference build, so it is not counted again.
+        // Only the two feature commits remain (2 commits, 3 files, 3 added and 3 deleted lines).
         assertThat(getCommitStatisticsOf(featureBuild))
-                .hasCommitCount(3)
+                .hasCommitCount(2)
                 .hasFilesCount(3)
-                .hasAddedLines(4)
+                .hasAddedLines(3)
                 .hasDeletedLines(3);
     }
 
